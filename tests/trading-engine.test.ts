@@ -132,8 +132,11 @@ test("does not retry account reconciliation after trading is halted", async () =
 
   assert.equal(client.positionRequests, 1);
   assert.equal(client.opened.length, 0);
-  assert.equal(engine.getStatus().tradingEnabled, false);
-  assert.match(engine.getStatus().lastAction, /trading halted/i);
+  const status = engine.getStatus();
+  assert.equal(status.tradingEnabled, false);
+  assert.equal(status.accountId, config.accountId);
+  assert.equal(status.apiBaseUrl, config.apiBaseUrl);
+  assert.match(status.lastAction, /trading halted/i);
 });
 
 test("opens with twice the notional when configured for 2x leverage", async () => {

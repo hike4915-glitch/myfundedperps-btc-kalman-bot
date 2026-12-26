@@ -7,6 +7,9 @@ export interface EngineStatus {
   running: boolean;
   tradingEnabled: boolean;
   environment: string;
+  accountId: string;
+  apiBaseUrl: string;
+  marketId: string;
   direction: TrendDirection | null;
   lastClosedCandle: number | null;
   lastAction: string;
@@ -185,6 +188,9 @@ export class TradingEngine {
       running: true,
       tradingEnabled: this.isTradingEnabled(),
       environment: this.config.environment,
+      accountId: this.config.accountId,
+      apiBaseUrl: this.config.apiBaseUrl,
+      marketId: this.config.marketId,
       direction: this.direction,
       lastClosedCandle: this.lastClosedCandle,
       lastAction: this.lastAction,
