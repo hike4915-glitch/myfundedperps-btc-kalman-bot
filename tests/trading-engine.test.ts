@@ -16,14 +16,24 @@ class FakeTradingClient implements TradingClient {
   positions: Position[] = [];
   readonly opened: OpenOrderRequest[] = [];
   readonly reversed: string[] = [];
-  accounts: Account[] = [{ id: "account-1", balance: 1000, risk: { available_balance: 1000 }, status: "active" }];
+  positionRequests = 0;
+  accounts: Account[] = [{
+    id: "account-1",
+    balance: 1000,
+    risk: { marks_complete: true, equity: 1000, available_balance: 1000 },
+    status: "active",
+  }];
 
   async listAccounts(): Promise<Account[]> {
     return this.accounts;
   }
 
   async getAccount(accountId: string): Promise<Account> {
-    return { id: accountId, balance: 1000, risk: { available_balance: 1000 } };
+    return {
+      id: accountId,
+      balance: 1000,
+      risk: { marks_complete: true, equity: 1000, available_balance: 1000 },
+    };
   }
 
   async getMarket(marketId: string): Promise<Market> {
@@ -39,11 +49,18 @@ class FakeTradingClient implements TradingClient {
     };
   }
 
-  async getQuote(_marketId: string, _side?: "buy" | "sell", _size?: number): Promise<Quote> {
-    return { mid: 50_000, bid: 49_999, ask: 50_001, estimated_fill_price: 50_000 };
+  async getQuote(_marketId: string, side?: "buy" | "sell", _size?: number): Promise<Quote> {
+    return {
+      mid: 50_000,
+      bid: 49_999,
+      ask: 50_001,
+      fillable: side !== undefined,
+      estimated_fill_price: 50_002,
+    };
   }
 
   async getPositions(_accountId: string, _marketId: string): Promise<Position[]> {
+    this.positionRequests += 1;
     return this.positions.filter((position) => position.account_id === _accountId);
   }
 
@@ -116,6 +133,27 @@ test("opens in the startup trend using 98% allocation at 1x", async () => {
   assert.equal(client.opened[0]?.marginMode, "cross");
 });
 
+test("does not retry account reconciliation after trading is halted", async () => {
+  const client = new FakeTradingClient();
+  const engine = new TradingEngine(config, client);
+
+  client.getPositions = async () => {
+    client.positionRequests += 1;
+    throw new Error("MFP GET /v1/positions failed (404): account_not_found");
+  };
+  await assert.rejects(engine.processClosedCandles(candles(60)), /account_not_found/);
+  engine.haltTradingAfterApiError();
+  await engine.processClosedCandles(candles(60));
+
+  assert.equal(client.positionRequests, 1);
+  assert.equal(client.opened.length, 0);
+  const status = engine.getStatus();
+  assert.equal(status.tradingEnabled, false);
+  assert.equal(status.accountId, config.accountId);
+  assert.equal(status.apiBaseUrl, config.apiBaseUrl);
+  assert.match(status.lastAction, /trading halted/i);
+});
+
 test("opens with twice the notional when configured for 2x leverage", async () => {
   const client = new FakeTradingClient();
   const engine = new TradingEngine({ ...config, leverage: 2 }, client);
@@ -124,6 +162,32 @@ test("opens with twice the notional when configured for 2x leverage", async () =
   assert.equal(client.opened.length, 1);
   assert.equal(client.opened[0]?.quantity, 0.039);
   assert.equal(client.opened[0]?.leverage, 2);
+});
+
+test("sizes from documented total equity rather than realized balance", async () => {
+  const client = new FakeTradingClient();
+  client.getAccount = async (accountId) => ({
+    id: accountId,
+    balance: 1000,
+    risk: { marks_complete: true, equity: 1500, available_balance: 1500 },
+  });
+  const engine = new TradingEngine(config, client);
+  await engine.processClosedCandles(candles(60));
+
+  assert.equal(client.opened[0]?.quantity, 0.029);
+});
+
+test("refuses to size an opening trade when equity marks are incomplete", async () => {
+  const client = new FakeTradingClient();
+  client.getAccount = async (accountId) => ({
+    id: accountId,
+    balance: 1000,
+    risk: { marks_complete: false, equity: null, available_balance: 1000 },
+  });
+  const engine = new TradingEngine(config, client);
+
+  await assert.rejects(engine.processClosedCandles(candles(60)), /equity is unavailable/i);
+  assert.equal(client.opened.length, 0);
 });
 
 test("reverses once when the 5-minute Kalman direction flips", async () => {
@@ -140,8 +204,18 @@ test("reverses once when the 5-minute Kalman direction flips", async () => {
 test("supports all active sandbox accounts", async () => {
   const client = new FakeTradingClient();
   client.accounts = [
-    { id: "account-1", balance: 1000, risk: { available_balance: 1000 }, status: "active" },
-    { id: "account-2", balance: 2000, risk: { available_balance: 2000 }, status: "active" },
+    {
+      id: "account-1",
+      balance: 1000,
+      risk: { marks_complete: true, equity: 1000, available_balance: 1000 },
+      status: "active",
+    },
+    {
+      id: "account-2",
+      balance: 2000,
+      risk: { marks_complete: true, equity: 2000, available_balance: 2000 },
+      status: "active",
+    },
   ];
   const allAccountsConfig = { ...config, accountId: "all" };
   const engine = new TradingEngine(allAccountsConfig, client);

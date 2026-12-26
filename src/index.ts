@@ -1,13 +1,10 @@
 import { loadConfig } from "./config.js";
 import { fetchClosedCandles } from "./binance-candles.js";
 import { TradingEngine } from "./trading-engine.js";
-import { MyFundedPerpsClient, RateLimitError } from "./mfp-client.js";
+import { MfpApiError, MyFundedPerpsClient, RateLimitError } from "./mfp-client.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  if (config.environment === "live" && config.tradingEnabled) {
-    throw new Error("Live trading is blocked until the OpenAPI endpoints are configured and verified.");
-  }
   if (config.marginMode !== "cross") {
     throw new Error("This project is configured for cross margin only.");
   }
@@ -28,6 +25,9 @@ async function main(): Promise<void> {
       if (error instanceof RateLimitError) {
         nextDelayMs = error.retryAfterMs;
         console.error(`Pausing the worker for ${Math.ceil(nextDelayMs / 1000)} seconds before retrying.`);
+      } else if (error instanceof MfpApiError) {
+        engine.haltTradingAfterApiError();
+        console.error("Trading has been halted after a MyFundedPerps API error. Fix the API configuration and restart the worker.");
       }
     }
     setTimeout(run, nextDelayMs);
