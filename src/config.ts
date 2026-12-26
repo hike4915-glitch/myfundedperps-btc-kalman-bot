@@ -4,7 +4,7 @@ export interface Config {
   accountId: string;
   apiBaseUrl: string;
   marketId: string;
-  leverage: number;
+  leverage: 1 | 2;
   marginMode: "cross" | "isolated";
   accountFraction: number;
   tradingEnabled: boolean;
@@ -33,6 +33,15 @@ export function loadConfig(): Config {
     throw new Error(`API key for ${environment} must start with ${expectedKeyPrefix}`);
   }
 
+  const leverage = number("LEVERAGE", 1);
+  if (leverage !== 1 && leverage !== 2) {
+    throw new Error("LEVERAGE must be set to 1 or 2.");
+  }
+  const accountFraction = number("ACCOUNT_FRACTION", 0.98);
+  if (accountFraction !== 0.98) {
+    throw new Error("ACCOUNT_FRACTION is fixed at 0.98 (98% of account balance).");
+  }
+
   return {
     environment,
     apiKey,
@@ -43,9 +52,9 @@ export function loadConfig(): Config {
         : "https://developers.myfundedperpetuals.com"
     ),
     marketId: process.env.MFP_MARKET_ID ?? "binance|BTCUSDT",
-    leverage: number("LEVERAGE", 1),
+    leverage,
     marginMode: process.env.MARGIN_MODE === "isolated" ? "isolated" : "cross",
-    accountFraction: number("ACCOUNT_FRACTION", 1),
+    accountFraction,
     tradingEnabled: process.env.TRADING_ENABLED === "true",
     candleUrl: process.env.BTC_CANDLE_URL ?? "https://fapi.binance.com/fapi/v1/klines",
   };

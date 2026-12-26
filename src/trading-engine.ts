@@ -108,7 +108,7 @@ export class TradingEngine {
     const position = positions[0];
     if (position) {
       if (position.leverage !== this.config.leverage || position.margin_mode !== this.config.marginMode) {
-        throw new Error("Existing BTC perpetual position does not use the configured 1x cross-margin settings");
+        throw new Error("Existing BTC perpetual position does not use the configured leverage and cross-margin settings");
       }
       const alreadyAligned =
         (direction === 1 && position.side === "long") ||
@@ -139,12 +139,20 @@ export class TradingEngine {
     if (market.reduce_only === true) throw new Error("Configured BTC perpetual market is reduce-only");
     if (market.max_leverage < this.config.leverage) throw new Error("Market leverage cap is below configured leverage");
 
-    const availableBalance = account.risk?.available_balance ?? account.balance;
-    if (!Number.isFinite(availableBalance) || availableBalance <= 0) {
-      throw new Error("Account has no available balance for an opening position");
+    const accountBalance = account.balance;
+    if (!Number.isFinite(accountBalance) || accountBalance <= 0) {
+      throw new Error("Account has no positive balance for an opening position");
+    }
+    const allocatedMargin = accountBalance * this.config.accountFraction;
+    const availableBalance = account.risk?.available_balance;
+    if (
+      availableBalance !== undefined &&
+      (!Number.isFinite(availableBalance) || availableBalance < allocatedMargin)
+    ) {
+      throw new Error("Available margin is below the configured 98% account-balance allocation");
     }
     const size = this.floorSize(
-      (availableBalance * this.config.accountFraction) / price,
+      (allocatedMargin * this.config.leverage) / price,
       market.size_step,
       market.size_decimals,
     );

@@ -8,14 +8,8 @@ async function main(): Promise<void> {
   if (config.environment === "live" && config.tradingEnabled) {
     throw new Error("Live trading is blocked until the OpenAPI endpoints are configured and verified.");
   }
-  if (config.leverage !== 1) {
-    throw new Error("This project is configured for 1x leverage only.");
-  }
   if (config.marginMode !== "cross") {
     throw new Error("This project is configured for cross margin only.");
-  }
-  if (config.accountFraction !== 1) {
-    throw new Error("This project is configured to use 100% of account allocation.");
   }
 
   const client = new MyFundedPerpsClient(config.apiBaseUrl, config.apiKey);

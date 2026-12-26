@@ -83,7 +83,7 @@ const config: Config = {
   marketId: "binance|BTCUSDT",
   leverage: 1,
   marginMode: "cross",
-  accountFraction: 1,
+  accountFraction: 0.98,
   tradingEnabled: true,
   candleUrl: "https://fapi.binance.com/fapi/v1/klines",
 };
@@ -103,7 +103,7 @@ function candles(count: number, reverseAt = Number.POSITIVE_INFINITY): Candle[] 
   });
 }
 
-test("opens in the startup trend using 100% allocation at 1x", async () => {
+test("opens in the startup trend using 98% allocation at 1x", async () => {
   const client = new FakeTradingClient();
   const engine = new TradingEngine(config, client);
   const direction = await engine.processClosedCandles(candles(60));
@@ -111,9 +111,19 @@ test("opens in the startup trend using 100% allocation at 1x", async () => {
   assert.equal(direction, 1);
   assert.equal(client.opened.length, 1);
   assert.equal(client.opened[0]?.side, "buy");
-  assert.equal(client.opened[0]?.quantity, 0.02);
+  assert.equal(client.opened[0]?.quantity, 0.019);
   assert.equal(client.opened[0]?.leverage, 1);
   assert.equal(client.opened[0]?.marginMode, "cross");
+});
+
+test("opens with twice the notional when configured for 2x leverage", async () => {
+  const client = new FakeTradingClient();
+  const engine = new TradingEngine({ ...config, leverage: 2 }, client);
+  await engine.processClosedCandles(candles(60));
+
+  assert.equal(client.opened.length, 1);
+  assert.equal(client.opened[0]?.quantity, 0.039);
+  assert.equal(client.opened[0]?.leverage, 2);
 });
 
 test("reverses once when the 5-minute Kalman direction flips", async () => {

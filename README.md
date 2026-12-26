@@ -40,9 +40,9 @@ On EthioDeploy, add the same values in the service's private environment-variabl
 | `MFP_ACCOUNT_ID` | Exact account ID, or `all` for every active accessible sandbox account |
 | `MFP_API_BASE_URL` | Official API host |
 | `MFP_MARKET_ID` | Exact market ID, for example `binance|BTCUSDT` only if confirmed |
-| `LEVERAGE` | Must remain `1` |
+| `LEVERAGE` | Choose `1` or `2`; change this setting to switch leverage |
 | `MARGIN_MODE` | Must remain `cross` |
-| `ACCOUNT_FRACTION` | Must remain `1` for 100% allocation |
+| `ACCOUNT_FRACTION` | Fixed at `0.98`; the worker uses 98% of each account's reported balance as margin allocation |
 | `TRADING_ENABLED` | `false` for safe observation, `true` only after endpoint verification |
 | `BTC_CANDLE_URL` | Binance USD-M perpetual candle endpoint |
 
@@ -55,7 +55,7 @@ npm test
 npm run dev
 ```
 
-The worker logs its direction and last action to the console. It checks for a newly closed candle every 10 seconds, but only acts on completed 5-minute bars.
+The worker logs its direction and last action to the console. It checks for a newly closed candle every 10 seconds, but only acts on completed 5-minute bars. At 2x leverage, the target position notional is twice the 98% margin allocation. A leverage change applies to future openings; an existing position with a different leverage must be closed or aligned before the bot will manage it.
 If MyFundedPerps temporarily rate-limits the API, the worker waits for the cooldown period reported by the API before retrying.
 
 ## Deploy on EthioDeploy
