@@ -16,6 +16,7 @@ class FakeTradingClient implements TradingClient {
   positions: Position[] = [];
   readonly opened: OpenOrderRequest[] = [];
   readonly reversed: string[] = [];
+  positionRequests = 0;
   accounts: Account[] = [{ id: "account-1", balance: 1000, risk: { available_balance: 1000 }, status: "active" }];
 
   async listAccounts(): Promise<Account[]> {
@@ -44,6 +45,7 @@ class FakeTradingClient implements TradingClient {
   }
 
   async getPositions(_accountId: string, _marketId: string): Promise<Position[]> {
+    this.positionRequests += 1;
     return this.positions.filter((position) => position.account_id === _accountId);
   }
 
@@ -114,6 +116,24 @@ test("opens in the startup trend using 98% allocation at 1x", async () => {
   assert.equal(client.opened[0]?.quantity, 0.019);
   assert.equal(client.opened[0]?.leverage, 1);
   assert.equal(client.opened[0]?.marginMode, "cross");
+});
+
+test("does not retry account reconciliation after trading is halted", async () => {
+  const client = new FakeTradingClient();
+  const engine = new TradingEngine(config, client);
+
+  client.getPositions = async () => {
+    client.positionRequests += 1;
+    throw new Error("MFP GET /v1/positions failed (404): account_not_found");
+  };
+  await assert.rejects(engine.processClosedCandles(candles(60)), /account_not_found/);
+  engine.haltTradingAfterApiError();
+  await engine.processClosedCandles(candles(60));
+
+  assert.equal(client.positionRequests, 1);
+  assert.equal(client.opened.length, 0);
+  assert.equal(engine.getStatus().tradingEnabled, false);
+  assert.match(engine.getStatus().lastAction, /trading halted/i);
 });
 
 test("opens with twice the notional when configured for 2x leverage", async () => {

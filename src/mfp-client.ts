@@ -53,12 +53,22 @@ export interface TradingClient {
   reversePosition(positionId: string, expectedPrice: number, clientOrderId: string): Promise<unknown>;
 }
 
-export class RateLimitError extends Error {
+export class MfpApiError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: number,
+  ) {
+    super(message);
+    this.name = "MfpApiError";
+  }
+}
+
+export class RateLimitError extends MfpApiError {
   constructor(
     message: string,
     readonly retryAfterMs: number,
   ) {
-    super(message);
+    super(message, 429);
     this.name = "RateLimitError";
   }
 }
@@ -109,7 +119,7 @@ export class MyFundedPerpsClient implements TradingClient {
         this.rateLimitedUntil = Date.now() + retryAfterMs;
         throw new RateLimitError(message, retryAfterMs);
       }
-      throw new Error(message);
+      throw new MfpApiError(message, response.status);
     }
     return body;
   }

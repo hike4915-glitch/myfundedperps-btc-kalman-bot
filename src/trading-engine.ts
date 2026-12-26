@@ -21,6 +21,7 @@ export class TradingEngine {
   private lastAction = "Starting";
   private lastError: string | null = null;
   private startupOpeningPerformed = false;
+  private tradingHalted = false;
 
   constructor(
     private readonly config: Config,
@@ -35,16 +36,18 @@ export class TradingEngine {
       if (!latest) throw new Error("Latest 5-minute candle is missing");
       const latestDirection = this.indicator.reset(candles);
       if (latestDirection === null) throw new Error("Kalman direction could not be calculated");
-      if (this.config.tradingEnabled && !this.startupOpeningPerformed) {
+      if (this.isTradingEnabled() && !this.startupOpeningPerformed) {
         await this.reconcileDirection(
           latestDirection,
           `kalman-start-${this.config.marketId}-${latest.openTime}`,
         );
       }
       this.startupOpeningPerformed = true;
-      this.lastAction = this.config.tradingEnabled
-        ? `Startup aligned to ${latestDirection === 1 ? "LONG" : "SHORT"}`
-        : `Startup direction detected ${latestDirection === 1 ? "LONG" : "SHORT"}; trading disabled`;
+      this.lastAction = this.tradingHalted
+        ? "Trading halted after a MyFundedPerps API error; fix the API configuration and restart the worker"
+        : this.config.tradingEnabled
+          ? `Startup aligned to ${latestDirection === 1 ? "LONG" : "SHORT"}`
+          : `Startup direction detected ${latestDirection === 1 ? "LONG" : "SHORT"}; trading disabled`;
       this.lastClosedCandle = latest.openTime;
       this.direction = latestDirection;
       return latestDirection;
@@ -62,12 +65,14 @@ export class TradingEngine {
       const currentDirection = this.indicator.processClosedCandle(candle);
 
       if (currentDirection !== previousDirection) {
-        if (this.config.tradingEnabled) {
+        if (this.isTradingEnabled()) {
           await this.reconcileDirection(
             currentDirection,
             `kalman-flip-${this.config.marketId}-${candle.openTime}-${currentDirection}`,
           );
           this.lastAction = `Reversed to ${currentDirection === 1 ? "LONG" : "SHORT"}`;
+        } else if (this.tradingHalted) {
+          this.lastAction = `Direction changed to ${currentDirection === 1 ? "LONG" : "SHORT"}; trading halted after a MyFundedPerps API error`;
         } else {
           this.lastAction = `Direction changed to ${currentDirection === 1 ? "LONG" : "SHORT"}; trading disabled`;
         }
@@ -178,7 +183,7 @@ export class TradingEngine {
   getStatus(): EngineStatus {
     return {
       running: true,
-      tradingEnabled: this.config.tradingEnabled,
+      tradingEnabled: this.isTradingEnabled(),
       environment: this.config.environment,
       direction: this.direction,
       lastClosedCandle: this.lastClosedCandle,
@@ -190,5 +195,14 @@ export class TradingEngine {
 
   recordError(error: unknown): void {
     this.lastError = error instanceof Error ? error.message : String(error);
+  }
+
+  haltTradingAfterApiError(): void {
+    this.tradingHalted = true;
+    this.lastAction = "Trading halted after a MyFundedPerps API error; fix the API configuration and restart the worker";
+  }
+
+  private isTradingEnabled(): boolean {
+    return this.config.tradingEnabled && !this.tradingHalted;
   }
 }

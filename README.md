@@ -56,7 +56,7 @@ npm run dev
 ```
 
 The worker logs its direction and last action to the console. It checks for a newly closed candle every 10 seconds, but only acts on completed 5-minute bars. At 2x leverage, the target position notional is twice the 98% margin allocation. A leverage change applies to future openings; an existing position with a different leverage must be closed or aligned before the bot will manage it.
-If MyFundedPerps temporarily rate-limits the API, the worker waits for the cooldown period reported by the API before retrying.
+If MyFundedPerps temporarily rate-limits the API, the worker waits for the cooldown period reported by the API before retrying. For other MyFundedPerps HTTP errors, including an invalid account ID, trading is halted until the API configuration is fixed and the worker is restarted; this prevents repeated rejected order attempts.
 
 ## Deploy on EthioDeploy
 
