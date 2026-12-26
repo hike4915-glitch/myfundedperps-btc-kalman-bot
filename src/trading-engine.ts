@@ -130,7 +130,8 @@ export class TradingEngine {
         direction === 1 ? "buy" : "sell",
         position.size,
       );
-      const expectedPrice = quote.estimated_fill_price ?? quote.mid ?? quote.ask ?? quote.bid;
+      if (quote.fillable !== true) throw new Error("MyFundedPerps returned an unfillable reversal quote");
+      const expectedPrice = quote.mid;
       if (!expectedPrice) throw new Error("No usable execution quote for reversing the open position");
       await this.client.reversePosition(position.id, expectedPrice, clientOrderId);
       return;
@@ -141,23 +142,25 @@ export class TradingEngine {
       this.client.getMarket(this.config.marketId),
       this.client.getQuote(this.config.marketId),
     ]);
-    const price = quote.mid ?? quote.ask ?? quote.bid;
+    const price = quote.mid;
     if (!price) throw new Error("No usable execution quote for opening a position");
     if (market.trading_enabled === false) throw new Error("Configured BTC perpetual market is disabled");
     if (market.reduce_only === true) throw new Error("Configured BTC perpetual market is reduce-only");
     if (market.max_leverage < this.config.leverage) throw new Error("Market leverage cap is below configured leverage");
 
-    const accountBalance = account.balance;
-    if (!Number.isFinite(accountBalance) || accountBalance <= 0) {
-      throw new Error("Account has no positive balance for an opening position");
-    }
-    const allocatedMargin = accountBalance * this.config.accountFraction;
-    const availableBalance = account.risk?.available_balance;
+    const accountEquity = account.risk?.equity;
     if (
-      availableBalance !== undefined &&
-      (!Number.isFinite(availableBalance) || availableBalance < allocatedMargin)
+      account.risk?.marks_complete !== true ||
+      typeof accountEquity !== "number" ||
+      !Number.isFinite(accountEquity) ||
+      accountEquity <= 0
     ) {
-      throw new Error("Available margin is below the configured 98% account-balance allocation");
+      throw new Error("Account equity is unavailable or its market marks are incomplete");
+    }
+    const allocatedMargin = accountEquity * this.config.accountFraction;
+    const availableBalance = account.risk.available_balance;
+    if (!Number.isFinite(availableBalance) || availableBalance < allocatedMargin) {
+      throw new Error("Available margin is below the configured 98% total-equity allocation");
     }
     const size = this.floorSize(
       (allocatedMargin * this.config.leverage) / price,
@@ -169,7 +172,8 @@ export class TradingEngine {
 
     const side = direction === 1 ? "buy" : "sell";
     const sizedQuote = await this.client.getQuote(this.config.marketId, side, size);
-    const expectedPrice = sizedQuote.estimated_fill_price ?? sizedQuote.mid ?? sizedQuote.ask ?? sizedQuote.bid;
+    if (sizedQuote.fillable !== true) throw new Error("MyFundedPerps returned an unfillable opening quote");
+    const expectedPrice = sizedQuote.mid;
     if (!expectedPrice) throw new Error("No usable sized execution quote for opening a position");
 
     await this.client.openMarketOrder({

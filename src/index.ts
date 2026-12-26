@@ -5,9 +5,6 @@ import { MfpApiError, MyFundedPerpsClient, RateLimitError } from "./mfp-client.j
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  if (config.environment === "live" && config.tradingEnabled) {
-    throw new Error("Live trading is blocked until the OpenAPI endpoints are configured and verified.");
-  }
   if (config.marginMode !== "cross") {
     throw new Error("This project is configured for cross margin only.");
   }

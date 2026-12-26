@@ -17,14 +17,14 @@ The implementation does not use the Compass majority signal or background timefr
 
 ## Safety status
 
-The bot defaults to sandbox and `TRADING_ENABLED=false`. Enable sandbox orders only after adding a sandbox key/account ID and confirming the market ID shown by `GET /v1/markets`. It uses the documented account, market, quote, open-position, order, and reverse-position endpoints. Live trading is intentionally blocked.
+The bot defaults to sandbox and `TRADING_ENABLED=false`. The MyFundedPerps API's production ("live") host provides simulated execution for live challenge accounts; it does not place trades on an external real-money exchange account. Use an `fp_live_` key and an account `id` returned by `GET /v1/accounts` for the production host. The `account_number` field (for example, a dashboard-style `FP-...` number) is not the API account ID.
 
 ## What you need
 
-1. A private MyFundedPerps sandbox API key beginning with `fp_test_`.
-2. A sandbox account ID, or `MFP_ACCOUNT_ID=all` to run on every active sandbox account accessible to the key.
-3. The exact sandbox market ID for Binance BTC/USD perpetual.
-4. Confirmation that your sandbox account allows the BTC market and 1x cross margin.
+1. A private MyFundedPerps API key beginning with `fp_test_` for sandbox or `fp_live_` for the production challenge environment.
+2. The exact `id` from the matching environment's `GET /v1/accounts` response, or `MFP_ACCOUNT_ID=all` to run on every active accessible account. Do not use `account_number`.
+3. The exact market ID returned by `GET /v1/markets` for BTC/USD in that environment.
+4. Confirmation that the account allows the BTC market and selected cross-margin leverage.
 
 Do not put API keys in the repository or in this README.
 
@@ -37,13 +37,13 @@ On EthioDeploy, add the same values in the service's private environment-variabl
 |---|---|
 | `ENVIRONMENT` | `sandbox` or `live` |
 | `MFP_API_KEY` | Private MyFundedPerps API key |
-| `MFP_ACCOUNT_ID` | Exact account ID, or `all` for every active accessible sandbox account |
+| `MFP_ACCOUNT_ID` | Exact account `id` from `GET /v1/accounts`, or `all` for every active accessible account |
 | `MFP_API_BASE_URL` | Official API host |
 | `MFP_MARKET_ID` | Exact market ID, for example `binance|BTCUSDT` only if confirmed |
 | `LEVERAGE` | Choose `1` or `2`; change this setting to switch leverage |
 | `MARGIN_MODE` | Must remain `cross` |
-| `ACCOUNT_FRACTION` | Fixed at `0.98`; the worker uses 98% of each account's reported balance as margin allocation |
-| `TRADING_ENABLED` | `false` for safe observation, `true` only after endpoint verification |
+| `ACCOUNT_FRACTION` | Fixed at `0.98`; the worker uses 98% of documented account equity (`risk.equity`) as margin allocation and refuses sizing if marks are incomplete or available margin is insufficient |
+| `TRADING_ENABLED` | `false` for observation, `true` to allow trading in the selected API environment |
 | `BTC_CANDLE_URL` | Binance USD-M perpetual candle endpoint |
 
 ## Run locally
@@ -65,7 +65,7 @@ EthioDeploy supports Docker-based Node.js services. The included `Dockerfile` st
 1. Push this repository to GitHub.
 2. Create a **Background Worker** using the Dockerfile builder.
 3. Set the environment variables above.
-4. Keep `TRADING_ENABLED=false` until sandbox trading is verified.
+4. Keep `TRADING_ENABLED=false` while checking the selected environment, API host, key scope, account ID, market ID, leverage, and allocation. When enabled, the worker may open or reverse a position immediately on startup.
 5. Use repository root `/` and Dockerfile path `Dockerfile`.
 6. Configure restart-on-failure if available.
 

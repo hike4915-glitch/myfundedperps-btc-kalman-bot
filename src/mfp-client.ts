@@ -12,7 +12,11 @@ export interface Account {
   id: string;
   balance: number;
   status?: "active" | "passed" | "failed" | "closed";
-  risk?: { available_balance?: number };
+  risk?: {
+    marks_complete: boolean;
+    equity: number | null;
+    available_balance: number;
+  };
 }
 
 export interface Market {
@@ -30,6 +34,7 @@ export interface Quote {
   mid: number | null;
   bid: number | null;
   ask: number | null;
+  fillable?: boolean;
   estimated_fill_price?: number;
 }
 
@@ -77,9 +82,13 @@ export class MyFundedPerpsClient implements TradingClient {
   private rateLimitedUntil = 0;
 
   constructor(
-    private readonly baseUrl: string,
+    baseUrl: string,
     private readonly apiKey: string,
-  ) {}
+  ) {
+    this.baseUrl = baseUrl.replace(/\/+$/, "");
+  }
+
+  private readonly baseUrl: string;
 
   private async request(path: string, init: RequestInit = {}): Promise<unknown> {
     const remainingCooldownMs = this.rateLimitedUntil - Date.now();

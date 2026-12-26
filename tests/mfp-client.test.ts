@@ -44,3 +44,20 @@ test("surfaces non-rate-limited API errors with their HTTP status", async () => 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("normalizes a trailing slash from the configured API host", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestedUrl = "";
+  globalThis.fetch = async (input) => {
+    requestedUrl = String(input);
+    return new Response(JSON.stringify({ data: [] }), { status: 200 });
+  };
+
+  try {
+    const client = new MyFundedPerpsClient("https://developers.myfundedperpetuals.com/", "test-key");
+    await client.listAccounts();
+    assert.equal(requestedUrl, "https://developers.myfundedperpetuals.com/v1/accounts");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
