@@ -16,6 +16,11 @@ class FakeTradingClient implements TradingClient {
   positions: Position[] = [];
   readonly opened: OpenOrderRequest[] = [];
   readonly reversed: string[] = [];
+  accounts: Account[] = [{ id: "account-1", balance: 1000, risk: { available_balance: 1000 }, status: "active" }];
+
+  async listAccounts(): Promise<Account[]> {
+    return this.accounts;
+  }
 
   async getAccount(accountId: string): Promise<Account> {
     return { id: accountId, balance: 1000, risk: { available_balance: 1000 } };
@@ -39,12 +44,13 @@ class FakeTradingClient implements TradingClient {
   }
 
   async getPositions(_accountId: string, _marketId: string): Promise<Position[]> {
-    return this.positions;
+    return this.positions.filter((position) => position.account_id === _accountId);
   }
 
   async openMarketOrder(request: OpenOrderRequest): Promise<unknown> {
     this.opened.push(request);
-    this.positions = [{
+    this.positions = this.positions.filter((position) => position.account_id !== request.accountId);
+    this.positions.push({
       id: "position-1",
       account_id: request.accountId,
       market_id: request.marketId,
@@ -52,7 +58,7 @@ class FakeTradingClient implements TradingClient {
       size: request.quantity,
       leverage: request.leverage,
       margin_mode: request.marginMode,
-    }];
+    });
     return {};
   }
 
@@ -119,4 +125,20 @@ test("reverses once when the 5-minute Kalman direction flips", async () => {
   assert.equal(direction, -1);
   assert.deepEqual(client.reversed, ["position-1"]);
   assert.equal(client.positions[0]?.side, "short");
+});
+
+test("supports all active sandbox accounts", async () => {
+  const client = new FakeTradingClient();
+  client.accounts = [
+    { id: "account-1", balance: 1000, risk: { available_balance: 1000 }, status: "active" },
+    { id: "account-2", balance: 2000, risk: { available_balance: 2000 }, status: "active" },
+  ];
+  const allAccountsConfig = { ...config, accountId: "all" };
+  const engine = new TradingEngine(allAccountsConfig, client);
+  const direction = await engine.processClosedCandles(candles(60));
+
+  assert.equal(direction, 1);
+  assert.equal(client.opened.length, 2);
+  assert.equal(client.opened[0]?.accountId, "account-1");
+  assert.equal(client.opened[1]?.accountId, "account-2");
 });

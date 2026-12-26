@@ -22,7 +22,7 @@ The bot defaults to sandbox and `TRADING_ENABLED=false`. Enable sandbox orders o
 ## What you need
 
 1. A private MyFundedPerps sandbox API key beginning with `fp_test_`.
-2. A sandbox account ID.
+2. A sandbox account ID, or `MFP_ACCOUNT_ID=all` to run on every active sandbox account accessible to the key.
 3. The exact sandbox market ID for Binance BTC/USD perpetual.
 4. Confirmation that your sandbox account allows the BTC market and 1x cross margin.
 
@@ -37,7 +37,7 @@ On EthioDeploy, add the same values in the service's private environment-variabl
 |---|---|
 | `ENVIRONMENT` | `sandbox` or `live` |
 | `MFP_API_KEY` | Private MyFundedPerps API key |
-| `MFP_ACCOUNT_ID` | Account ID |
+| `MFP_ACCOUNT_ID` | Exact account ID, or `all` for every active accessible sandbox account |
 | `MFP_API_BASE_URL` | Official API host |
 | `MFP_MARKET_ID` | Exact market ID, for example `binance|BTCUSDT` only if confirmed |
 | `LEVERAGE` | Must remain `1` |

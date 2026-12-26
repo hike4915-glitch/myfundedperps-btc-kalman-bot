@@ -85,7 +85,24 @@ export class TradingEngine {
   }
 
   private async reconcileDirection(direction: TrendDirection, clientOrderId: string): Promise<void> {
-    const positions = await this.client.getPositions(this.config.accountId, this.config.marketId);
+    if (this.config.accountId === "all") {
+      const accounts = await this.client.listAccounts();
+      if (accounts.length === 0) throw new Error("No active sandbox accounts are accessible to this API key");
+      for (const account of accounts) {
+        await this.reconcileAccountDirection(account.id, direction, `${clientOrderId}-${account.id}`);
+      }
+      this.lastAction = `Aligned ${accounts.length} active sandbox account(s) to ${direction === 1 ? "LONG" : "SHORT"}`;
+      return;
+    }
+    await this.reconcileAccountDirection(this.config.accountId, direction, clientOrderId);
+  }
+
+  private async reconcileAccountDirection(
+    accountId: string,
+    direction: TrendDirection,
+    clientOrderId: string,
+  ): Promise<void> {
+    const positions = await this.client.getPositions(accountId, this.config.marketId);
     if (positions.length > 1) throw new Error("Found multiple positions for the configured BTC perpetual market");
 
     const position = positions[0];
@@ -112,7 +129,7 @@ export class TradingEngine {
     }
 
     const [account, market, quote] = await Promise.all([
-      this.client.getAccount(this.config.accountId),
+      this.client.getAccount(accountId),
       this.client.getMarket(this.config.marketId),
       this.client.getQuote(this.config.marketId),
     ]);
@@ -140,7 +157,7 @@ export class TradingEngine {
     if (!expectedPrice) throw new Error("No usable sized execution quote for opening a position");
 
     await this.client.openMarketOrder({
-      accountId: this.config.accountId,
+      accountId,
       marketId: this.config.marketId,
       side,
       quantity: size,

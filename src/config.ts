@@ -36,7 +36,7 @@ export function loadConfig(): Config {
   return {
     environment,
     apiKey,
-    accountId: required("MFP_ACCOUNT_ID"),
+    accountId: process.env.MFP_ACCOUNT_ID?.trim() || "all",
     apiBaseUrl: process.env.MFP_API_BASE_URL ?? (
       environment === "sandbox"
         ? "https://sandbox.myfundedperpetuals.com"

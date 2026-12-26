@@ -11,6 +11,7 @@ export interface Position {
 export interface Account {
   id: string;
   balance: number;
+  status?: "active" | "passed" | "failed" | "closed";
   risk?: { available_balance?: number };
 }
 
@@ -43,6 +44,7 @@ export interface OpenOrderRequest {
 }
 
 export interface TradingClient {
+  listAccounts(): Promise<Account[]>;
   getAccount(accountId: string): Promise<Account>;
   getMarket(marketId: string): Promise<Market>;
   getQuote(marketId: string, side?: "buy" | "sell", size?: number): Promise<Quote>;
@@ -83,6 +85,13 @@ export class MyFundedPerpsClient implements TradingClient {
   async getAccount(accountId: string): Promise<Account> {
     const response = await this.request(`/v1/accounts/${encodeURIComponent(accountId)}`);
     return (response as { data: Account }).data;
+  }
+
+  async listAccounts(): Promise<Account[]> {
+    const response = await this.request("/v1/accounts");
+    return (response as { data: Account[] }).data.filter((account) =>
+      account.status === "active",
+    );
   }
 
   async getMarket(marketId: string): Promise<Market> {
