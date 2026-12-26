@@ -56,6 +56,7 @@ npm run dev
 ```
 
 The worker logs its direction and last action to the console. It checks for a newly closed candle every 10 seconds, but only acts on completed 5-minute bars.
+If MyFundedPerps temporarily rate-limits the API, the worker waits for the cooldown period reported by the API before retrying.
 
 ## Deploy on EthioDeploy
 

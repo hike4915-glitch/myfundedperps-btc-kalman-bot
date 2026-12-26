@@ -53,13 +53,33 @@ export interface TradingClient {
   reversePosition(positionId: string, expectedPrice: number, clientOrderId: string): Promise<unknown>;
 }
 
+export class RateLimitError extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterMs: number,
+  ) {
+    super(message);
+    this.name = "RateLimitError";
+  }
+}
+
 export class MyFundedPerpsClient implements TradingClient {
+  private rateLimitedUntil = 0;
+
   constructor(
     private readonly baseUrl: string,
     private readonly apiKey: string,
   ) {}
 
   private async request(path: string, init: RequestInit = {}): Promise<unknown> {
+    const remainingCooldownMs = this.rateLimitedUntil - Date.now();
+    if (remainingCooldownMs > 0) {
+      throw new RateLimitError(
+        `MyFundedPerps requests paused for ${Math.ceil(remainingCooldownMs / 1000)} more seconds after rate limiting`,
+        remainingCooldownMs,
+      );
+    }
+
     const response = await fetch(`${this.baseUrl}${path}`, {
       ...init,
       signal: AbortSignal.timeout(15_000),
@@ -77,7 +97,19 @@ export class MyFundedPerpsClient implements TradingClient {
       body = text;
     }
     if (!response.ok) {
-      throw new Error(`MFP ${init.method ?? "GET"} ${path} failed (${response.status}): ${text}`);
+      const message = `MFP ${init.method ?? "GET"} ${path} failed (${response.status}): ${text}`;
+      if (response.status === 429) {
+        const retryAfterHeader = Number(response.headers.get("Retry-After"));
+        const retryAfterMessage = text.match(/try again in (\d+) seconds/i);
+        const retryAfterSeconds =
+          Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+            ? retryAfterHeader
+            : Number(retryAfterMessage?.[1] ?? 60);
+        const retryAfterMs = retryAfterSeconds * 1000 + 5000;
+        this.rateLimitedUntil = Date.now() + retryAfterMs;
+        throw new RateLimitError(message, retryAfterMs);
+      }
+      throw new Error(message);
     }
     return body;
   }

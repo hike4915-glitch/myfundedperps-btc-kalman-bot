@@ -1,7 +1,7 @@
 import { loadConfig } from "./config.js";
 import { fetchClosedCandles } from "./binance-candles.js";
 import { TradingEngine } from "./trading-engine.js";
-import { MyFundedPerpsClient } from "./mfp-client.js";
+import { MyFundedPerpsClient, RateLimitError } from "./mfp-client.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -21,10 +21,9 @@ async function main(): Promise<void> {
   const client = new MyFundedPerpsClient(config.apiBaseUrl, config.apiKey);
   const engine = new TradingEngine(config, client);
 
-  let polling = false;
+  const pollIntervalMs = 10_000;
   const run = async () => {
-    if (polling) return;
-    polling = true;
+    let nextDelayMs = pollIntervalMs;
     try {
       const candles = await fetchClosedCandles(config.candleUrl);
       await engine.processClosedCandles(candles);
@@ -32,13 +31,15 @@ async function main(): Promise<void> {
     } catch (error) {
       engine.recordError(error);
       console.error(error);
-    } finally {
-      polling = false;
+      if (error instanceof RateLimitError) {
+        nextDelayMs = error.retryAfterMs;
+        console.error(`Pausing the worker for ${Math.ceil(nextDelayMs / 1000)} seconds before retrying.`);
+      }
     }
+    setTimeout(run, nextDelayMs);
   };
 
   await run();
-  setInterval(run, 10_000);
 }
 
 main().catch((error) => {
