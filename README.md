@@ -1,2 +1,75 @@
-# myfundedperps-btc-kalman-bot
-Beginner-friendly 24/7 sandbox-first BTC/USD Kalman trend trading bot for MyFundedPerps
+# MyFundedPerps BTC 5-Minute Kalman Bot
+
+A sandbox-first, 24/7 Node.js trading worker for MyFundedPerps.
+
+## Strategy implemented
+
+- Uses the **5-minute chart Kalman trend only**.
+- A long trend is direction `1`.
+- A short trend is direction `-1`.
+- At startup, the worker opens immediately in the current 5-minute direction.
+- Every confirmed 5-minute Binance USD-M perpetual candle close is checked.
+- When the direction changes, the worker reverses.
+- The 15-minute, 30-minute, 1-hour, 4-hour, and 1-day compass readings are not used.
+- No indicator stop loss, wait period, confirmation period, or extra filter is added.
+
+The implementation does not use the Compass majority signal or background timeframes. Execution prices and orders use the MyFundedPerps quote and order API.
+
+## Safety status
+
+The bot defaults to sandbox and `TRADING_ENABLED=false`. Enable sandbox orders only after adding a sandbox key/account ID and confirming the market ID shown by `GET /v1/markets`. It uses the documented account, market, quote, open-position, order, and reverse-position endpoints. Live trading is intentionally blocked.
+
+## What you need
+
+1. A private MyFundedPerps sandbox API key beginning with `fp_test_`.
+2. A sandbox account ID.
+3. The exact sandbox market ID for Binance BTC/USD perpetual.
+4. Confirmation that your sandbox account allows the BTC market and 1x cross margin.
+
+Do not put API keys in the repository or in this README.
+
+## Environment variables
+
+Copy `.env.example` to `.env` for local use.
+On EthioDeploy, add the same values in the service's private environment-variable settings; never commit `.env`.
+
+| Variable | Purpose |
+|---|---|
+| `ENVIRONMENT` | `sandbox` or `live` |
+| `MFP_API_KEY` | Private MyFundedPerps API key |
+| `MFP_ACCOUNT_ID` | Account ID |
+| `MFP_API_BASE_URL` | Official API host |
+| `MFP_MARKET_ID` | Exact market ID, for example `binance|BTCUSDT` only if confirmed |
+| `LEVERAGE` | Must remain `1` |
+| `MARGIN_MODE` | Must remain `cross` |
+| `ACCOUNT_FRACTION` | Must remain `1` for 100% allocation |
+| `TRADING_ENABLED` | `false` for safe observation, `true` only after endpoint verification |
+| `BTC_CANDLE_URL` | Binance USD-M perpetual candle endpoint |
+
+## Run locally
+
+```bash
+npm install
+cp .env.example .env
+npm test
+npm run dev
+```
+
+The worker logs its direction and last action to the console. It checks for a newly closed candle every 10 seconds, but only acts on completed 5-minute bars.
+
+## Deploy on EthioDeploy
+
+EthioDeploy supports Docker-based Node.js services. The included `Dockerfile` starts a persistent worker:
+
+1. Push this repository to GitHub.
+2. Create a **Background Worker** using the Dockerfile builder.
+3. Set the environment variables above.
+4. Keep `TRADING_ENABLED=false` until sandbox trading is verified.
+5. Use repository root `/` and Dockerfile path `Dockerfile`.
+6. Configure restart-on-failure if available.
+
+GitHub Actions is not suitable for continuous monitoring because its scheduled runs can pause between checks. A persistent service is the correct runtime.
+
+## Important
+
+Free hosting is not an unconditional guarantee of 100% uptime. Verify EthioDeploy's uptime, sleep, restart, and free-tier limits before relying on it.
